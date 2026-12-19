@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dues">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>Dues</title>
+<script>try{var __s=JSON.parse(localStorage.getItem("dues-v2")||"{}");if(__s.lock&&__s.lock.on)document.documentElement.classList.add("locked")}catch(e){}</script>
 <script src="jspdf.umd.min.js"></script>
 <script src="qrcode.js"></script>
 <style>
@@ -139,6 +140,46 @@ button{font-weight:600;letter-spacing:-.005em}
 html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0;display:none}
 .ic.pay{background:rgba(10,132,255,.16);color:var(--blue)}.amt.pay{color:var(--blue)}
 .credit{text-align:center;color:var(--mute);font-size:12px;font-weight:500;letter-spacing:.06em;opacity:.65;margin:34px 0 4px;user-select:none}
+/* ---- v2 features ---- */
+:root{--orange:#c93400}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--orange:#ff9f0a}}
+:root[data-theme="dark"]{--orange:#ff9f0a}
+.locked .wrap,.locked #sheet{visibility:hidden}
+.lockscr{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+.lockscr .box{width:100%;max-width:360px}.lockscr .logo{width:72px;height:72px;border-radius:20px;background:linear-gradient(135deg,#64d2ff,#0a84ff);color:#fff;font-size:38px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:0 auto 20px}
+.lockscr h3{font-size:30px;font-weight:800;letter-spacing:-.035em;margin:0 0 6px}.lockscr .er{color:var(--red);min-height:22px;margin:12px 0 4px;font-size:14px}
+button.sm{min-height:36px;padding:6px 16px;font-size:14px}
+#sheet{position:fixed;inset:0;z-index:100;pointer-events:none}#sheet.on{pointer-events:auto}
+.sbg{position:absolute;inset:0;background:rgba(0,0,0,.45);opacity:0;transition:opacity .2s}.on .sbg{opacity:1}
+.sh{position:absolute;left:50%;bottom:0;transform:translate(-50%,100%);width:min(100%,560px);max-height:90vh;overflow:auto;background:var(--card);border-radius:28px 28px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));transition:transform .26s ease;box-shadow:0 -10px 40px rgba(0,0,0,.25);-webkit-overflow-scrolling:touch}
+.on .sh{transform:translate(-50%,0)}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 10px}
+.sht{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.sht b{font-size:20px;letter-spacing:-.02em}
+.x2{width:36px;min-width:36px;height:36px;min-height:36px;padding:0;background:var(--fill);color:var(--blue);font-size:15px}
+body.so{overflow:hidden}
+textarea{font:inherit;font-size:15px;color:var(--ink);background:var(--fill);border:1px solid transparent;border-radius:15px;padding:12px 14px;width:100%;min-height:120px;resize:vertical;outline:none;line-height:1.45}
+textarea:focus{border-color:var(--blue);background:var(--card)}
+.srch{margin-top:10px}
+.fchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.fchip{min-height:34px;padding:6px 14px;background:var(--fill);color:var(--ink);font-weight:500;font-size:14px}.fchip.on{background:var(--blue);color:#fff}
+.adv{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.adv label{font-size:12px;color:var(--mute);display:block;margin:0 0 4px 4px}
+.mres{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.mres h4{margin:0 0 4px;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.mi{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.mi:first-of-type{border-top:0}.mi .m{flex:1;min-width:0}.mi .n{font-weight:500;overflow-wrap:anywhere}.mi .t{color:var(--mute);font-size:12px}
+.sumc{display:flex;align-items:center;gap:14px;margin-top:12px;padding:16px 18px;border-radius:22px;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 20px rgba(0,0,0,.05);cursor:pointer}
+.sumc .m{flex:1;min-width:0}.sumc b{display:block}.sumc small{color:var(--mute)}.sumc .ch{color:var(--mute);font-size:22px}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 2px;border-top:1px solid var(--line);cursor:pointer;min-height:50px}.mrow:first-child{margin-top:14px}.mrow span:last-child{color:var(--mute);font-size:20px}
+.mrow small{display:block;color:var(--mute);font-size:12px}
+.toast.act{display:flex;align-items:center;gap:12px;padding:6px 6px 6px 18px}.toast.act button{min-height:34px;padding:5px 16px;font-size:14px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 12px}.kv .t2{border-radius:18px;padding:14px;background:var(--fill)}.kv small{display:block;color:var(--mute);font-size:12px}.kv b{font-size:19px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+.chip2{display:inline-flex;align-items:center;gap:8px;background:var(--fill);color:var(--ink);padding:8px 14px;min-height:38px;font-weight:500;font-size:14px}.chip2.on{background:var(--blue);color:#fff}
+.sprow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.sprow .nm{flex:1;min-width:0;overflow-wrap:anywhere}.sprow input{width:120px;text-align:right}
+.note2{color:var(--mute);font-size:13px;line-height:1.45;margin:8px 2px}
+.age{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.age .m{flex:1}.age b.o{color:var(--orange)}.age b.r{color:var(--red)}
+.au.au{z-index:150}
+.fx{display:flex;gap:10px;align-items:center}.fx>*{min-width:0}.fx input{flex:1}
+button.wide{width:100%}
+.card>.row+.sub{margin-top:14px}
 </style>
 </head>
 <body>
@@ -147,18 +188,25 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0;display:none}
   <div class="top"><div><h1>Dues</h1><div class="sub">Two-way dues, payments and clean statements.</div></div>
   <button id="th" class="ghost" aria-label="Switch light or dark mode" title="Light / Dark">☾</button></div>
   <div class="sum"><div class="tile g"><small>You'll receive</small><b id="gr" class="pos">₹0</b></div><div class="tile r"><small>You owe</small><b id="gp" class="neg">₹0</b></div></div>
+<div id="sumcard"></div>
 </header>
+<div id="sheet"></div>
 <div class="grid">
   <aside>
     <div class="card pc">
       <h2>People</h2>
       <div class="row"><input id="pn" placeholder="Add a person" autocomplete="off"><button id="pa" class="ghost">Add</button></div>
+      <div class="srch"><input id="ps" type="search" placeholder="Search people or notes" autocomplete="off"></div>
+      <div id="fch"></div>
       <div id="list" style="margin-top:10px"></div>
+      <div id="mres"></div>
+      <button class="ghost wide" data-act="split" style="margin-top:12px">Split a bill</button>
     </div>
     <div class="card fc">
       <h2>From (you)</h2>
       <input id="me" placeholder="Your name" autocomplete="off">
       <input id="pay" placeholder="Your UPI ID (e.g. name@bank)" style="margin-top:8px" autocomplete="off">
+      <div id="more"></div>
     </div>
   </aside>
   <main id="main"></main>
@@ -212,8 +260,10 @@ function render(){
   if($("me").value!==S.me)$("me").value=S.me;if($("pay").value!==S.pay)$("pay").value=S.pay;
   var rc=0,py=0;live(S.people).forEach(function(p){var b=bal(p);if(b>0)rc+=b;else py-=b});
   $("gr").textContent=inr(rc);$("gp").textContent=inr(py);
-  $("list").innerHTML=live(S.people).length?live(S.people).map(function(p){
-    return '<div class="person'+(p.id===S.sel?' on':'')+'" data-sel="'+p.id+'"><span class="av">'+esc((Array.from(p.name.trim())[0]||"?").toUpperCase())+'</span><span class="nm">'+esc(p.name)+'</span>'+side(bal(p))+'</div>'}).join(""):'<div class="empty">No one yet.<br><span style="font-size:13px">Add someone above to begin.</span></div>';
+  var vp=window.peopleView?peopleView():live(S.people);
+  $("list").innerHTML=vp.length?vp.map(function(p){
+    return '<div class="person'+(p.id===S.sel?' on':'')+'" data-sel="'+p.id+'"><span class="av">'+esc((Array.from(p.name.trim())[0]||"?").toUpperCase())+'</span><span class="nm">'+esc(p.name)+'</span>'+side(bal(p))+'</div>'}).join(""):'<div class="empty">'+(window.filtersActive&&filtersActive()&&live(S.people).length?"No one matches.":'No one yet.<br><span style="font-size:13px">Add someone above to begin.</span>')+'</div>';
+  if(window.drawFilters)drawFilters();if(window.drawMatches)drawMatches();if(window.drawSumCard)drawSumCard();if(window.drawMore)drawMore();
   var p=cur(),m=$("main");
   if(!p){m.innerHTML='<div class="card empty">Add a person to start recording dues.</div>';return}
   var b=bal(p);
@@ -223,8 +273,8 @@ function render(){
     +'<span class="amt '+(i.kind==="pay"?'pay':s?'pos':'neg')+'">'+(s?'+':'−')+inr(i.amt)+'</span>'
     +'<button class="x" data-act="flip" data-i="'+i.id+'" title="Switch direction">⇄</button><button class="x" data-act="del" data-i="'+i.id+'" title="Delete">×</button></div>'}).join("");
   var due=F.kind==="due",L=due?["They owe me","I owe them"]:["They paid me","I paid them"];
-  m.innerHTML='<div class="card"><div class="dh"><h3>'+esc(p.name)+'</h3><div class="row"><button data-act="pdf">Download PDF</button>'+(armed===p.id?'':'<button class="ghost" style="color:var(--red)" data-act="delp">Remove</button>')+'</div></div>'+(armed===p.id?'<div class="confirm"><span>Remove <b>'+esc(p.name)+'</b> and all their entries? This can’t be undone.</span><div class="row"><button class="ghost" data-act="cancel">Cancel</button><button class="danger" data-act="delp">Yes, remove</button></div></div>':'')
-  +'<div class="sub">'+head[0]+'</div><div class="big '+head[1]+'">'+head[2]+'</div>'+(it||'<div class="empty">Nothing recorded yet.</div>')+'</div>'
+  m.innerHTML='<div class="card"><div class="dh"><h3>'+esc(p.name)+'</h3></div><div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="pdf" style="flex:1 1 130px">Download PDF</button>'+(b>0?'<button data-act="rem" data-id="'+p.id+'" style="flex:1 1 130px">Send reminder</button>':'')+'</div><div class="row" style="gap:8px;margin-top:8px"><button class="ghost sm" data-act="pedit" data-id="'+p.id+'">Edit contact</button>'+(armed===p.id?'':'<button class="ghost sm" style="color:var(--red)" data-act="delp">Remove</button>')+'</div>'+(armed===p.id?'<div class="confirm"><span>Remove <b>'+esc(p.name)+'</b> and all their entries? This can’t be undone.</span><div class="row"><button class="ghost" data-act="cancel">Cancel</button><button class="danger" data-act="delp">Yes, remove</button></div></div>':'')
+  +'<div class="sub">'+head[0]+'</div><div class="big '+head[1]+'">'+head[2]+'</div>'+(p.rm&&b>0&&window.ago?'<div class="sub" style="font-size:13px;margin:-8px 0 12px">Last reminded '+ago(p.rm)+'</div>':'')+(it||'<div class="empty">Nothing recorded yet.</div>')+'</div>'
   +qcard(p,b)
   +'<div class="card"><h2>Add entry</h2>'
   +'<div class="seg"><button data-k="due" class="'+(due?'on':'')+'">Due</button><button data-k="pay" class="'+(due?'':'on')+'">Payment</button></div>'
@@ -233,7 +283,7 @@ function render(){
 }
 function grab(){if($("a")){F.a=$("a").value;F.n=$("n").value;F.d=$("d").value}}
 
-function addPerson(){var v=$("pn").value.trim();if(!v)return;var p={id:uid(),name:v,items:[],u:Date.now()};S.people.push(p);S.sel=p.id;$("pn").value="";save();render()}
+function addPerson(){var v=$("pn").value.trim();if(!v)return;var ex=live(S.people).find(function(x){return x.name.trim().toLowerCase()===v.toLowerCase()});if(ex){S.sel=ex.id;$("pn").value="";save();render();toast(ex.name+" is already in your list");return}var p={id:uid(),name:v,items:[],u:Date.now()};S.people.push(p);S.sel=p.id;$("pn").value="";save();render()}
 $("pa").onclick=addPerson;
 $("pn").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();addPerson()}};
 $("me").oninput=function(){S.me=this.value;S.mu=Date.now();save()};
@@ -244,11 +294,11 @@ document.addEventListener("click",function(e){
   var k=e.target.closest("[data-k],[data-d]");if(k){grab();if(k.dataset.k)F.kind=k.dataset.k;else F.dir=k.dataset.d;render();return}
   var b=e.target.closest("[data-act]");if(!b)return;var p=cur();if(!p)return;var a=b.dataset.act;
   if(a==="add"){var amt=parseFloat($("a").value);if(!(amt>0)){$("a").focus();return}
-    p.items.push({id:uid(),kind:F.kind,dir:F.dir,amt:amt,note:$("n").value.trim(),date:$("d").value||today(),u:Date.now()});F.a="";F.n="";save();render()}
+    addEntry(p,{kind:F.kind,dir:F.dir,amt:amt,note:$("n").value.trim(),date:$("d").value||today()});F.a="";F.n="";render()}
   else if(a==="flip"){var i=p.items.find(function(x){return x.id===b.dataset.i});i.dir=i.dir==="they"?"me":"they";i.u=Date.now();save();render()}
-  else if(a==="del"){var it0=p.items.find(function(x){return x.id===b.dataset.i});if(it0){it0.del=true;it0.u=Date.now()}save();render()}
+  else if(a==="del"){delEntry(p.id,b.dataset.i)}
   else if(a==="delp"){if(armed!==p.id){armed=p.id;render();return}
-    armed=null;p.del=true;p.u=Date.now();var lv=live(S.people);S.sel=lv.length?lv[0].id:null;save();render();toast(p.name+" removed")}
+    armed=null;delPerson(p.id)}
   else if(a==="cancel"){armed=null;render()}
   else if(a==="pdf"){makePdf(p)}
 });
@@ -319,6 +369,7 @@ var st;window.addEventListener("scroll",function(){clearTimeout(st);st=setTimeou
 if(S.y){try{window.scrollTo(0,S.y)}catch(e){}}
 (function(){try{if(window.claude&&claude.use)claude.use("downloads").then(function(x){dlApi=x}).catch(function(){})}catch(e){}})();
 </script>
+<script src="features.js"></script>
 <script src="firebase-config.js"></script>
 <script src="sync.js"></script>
 <script>if("serviceWorker" in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register("sw.js").catch(function(){})</script>

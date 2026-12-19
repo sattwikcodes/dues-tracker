@@ -1,7 +1,7 @@
 /* Dues cloud sync: Firebase Auth + Firestore over REST. Local-first, merges per entry. */
 (function (g) {
   "use strict";
-  var KEYS = ["id", "kind", "dir", "amt", "note", "date", "u", "del"];
+  var KEYS = ["id", "kind", "dir", "amt", "note", "date", "g", "u", "del"], KEEP = 30 * 864e5;
   function byId(a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }
   function pick(x, y) {
     if (!x) return y; if (!y) return x;
@@ -11,10 +11,15 @@
   }
   function normItem(i) {
     var o = {}; KEYS.forEach(function (k) { if (i[k] !== undefined) o[k] = i[k]; });
-    o.u = o.u || 0; if (!o.del) delete o.del; return o;
+    o.u = o.u || 0; if (!o.del) delete o.del;
+    if (o.del && o.u < Date.now() - KEEP) return { id: o.id, u: o.u, del: true };
+    return o;
   }
   function normPerson(p) {
-    return { id: p.id, name: p.name, u: p.u || 0, del: !!p.del, items: (p.items || []).map(normItem).sort(byId) };
+    var o = { id: p.id, name: p.name, u: p.u || 0, del: !!p.del, items: (p.items || []).map(normItem).sort(byId) };
+    if (p.ph) o.ph = p.ph; if (p.rm) o.rm = p.rm;
+    if (o.del && o.u < Date.now() - KEEP) return { id: o.id, name: "", u: o.u, del: true, items: o.items.map(function (i) { return { id: i.id, u: i.u, del: true }; }) };
+    return o;
   }
   function norm(d) {
     return { me: d.me || "", pay: d.pay || "", mu: d.mu || 0, pu: d.pu || 0, people: (d.people || []).map(normPerson).sort(byId) };
@@ -34,8 +39,9 @@
     a.people.concat(b.people).forEach(function (p) {
       var o = pm[p.id];
       if (!o) { pm[p.id] = p; return; }
-      var w = pick({ id: o.id, name: o.name, u: o.u, del: o.del }, { id: p.id, name: p.name, u: p.u, del: p.del });
-      pm[p.id] = { id: p.id, name: w.name, u: w.u, del: w.del, items: mergeItems(o.items, p.items) };
+      var w = pick({ id: o.id, name: o.name, u: o.u, del: o.del, ph: o.ph, rm: o.rm }, { id: p.id, name: p.name, u: p.u, del: p.del, ph: p.ph, rm: p.rm });
+      var r = { id: p.id, name: w.name, u: w.u, del: w.del, items: mergeItems(o.items, p.items) };
+      if (w.ph) r.ph = w.ph; if (w.rm) r.rm = w.rm; pm[p.id] = r;
     });
     out.people = Object.keys(pm).map(function (k) { return pm[k]; });
     return norm(out);
@@ -134,9 +140,24 @@
         busy = false; if (again) { again = false; setTimeout(sync, 300); }
       });
     }
+    function delData() {
+      return token().then(function (t) {
+        return F(url() + "?updateMask.fieldPaths=d", { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ fields: {} }) })
+          .then(function (r) { if (r.ok || r.status === 404) { lastKey = ""; return true; } return j0(r).then(function (j) { throw new Error((j.error && j.error.message) || "HTTP" + r.status); }); });
+      });
+    }
+    function delAccount(pw) {
+      var email = auth && auth.email;
+      return signIn(email, pw).then(function () { return token(); }).then(function (t) {
+        return F(url(), { method: "DELETE", headers: { Authorization: "Bearer " + t } }).then(function (r) {
+          if (!(r.ok || r.status === 404)) return j0(r).then(function (j) { throw new Error((j.error && j.error.message) || "HTTP" + r.status); });
+          return idt("delete", { idToken: auth.idToken });
+        });
+      }).then(function () { signOut(); return true; });
+    }
     function changed() { return canon(o.get()) !== lastKey; }
     function schedule() { clearTimeout(timer); timer = setTimeout(sync, 300); }
-    return { signIn: signIn, signUp: signUp, reset: reset, signOut: signOut, sync: sync, changed: changed,
+    return { signIn: signIn, signUp: signUp, reset: reset, signOut: signOut, sync: sync, changed: changed, delData: delData, delAccount: delAccount,
       schedule: schedule, user: function () { return auth ? { uid: auth.uid, email: auth.email } : null; } };
   }
 
@@ -157,7 +178,7 @@
     ".acct{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.acct .row{margin-top:10px;gap:8px}.acct .row button{flex:1}";
   d.head.appendChild(css);
   var box = d.querySelector(".fc"), acct = d.createElement("div");
-  acct.className = "acct"; if (box) box.appendChild(acct);
+  acct.className = "acct"; if (box) { var mo = d.getElementById("more"); if (mo) box.insertBefore(acct, mo); else box.appendChild(acct); }
   if (!enabled) { acct.innerHTML = '<div class="sub" style="font-size:13px">Cloud sync isn\'t set up on this copy.</div>'; return; }
 
   var state = "idle", stamp = "";
@@ -176,7 +197,7 @@
       try { grab(); } catch (e) {}
       window.__noHook = true; save(); window.__noHook = false; render();
     },
-    status: function (s) { state = s; if (s === "synced") stamp = now(); if (s === "signin") showAuth(); draw(); }
+    status: function (s) { state = s; if (s === "synced") { stamp = now(); S.lastSync = Date.now(); window.__noHook = true; save(); window.__noHook = false; if (window.onSyncOk) window.onSyncOk(); } if (s === "signin") showAuth(); draw(); }
   });
 
   var chip = d.createElement("span"), subEl = d.querySelector(".top .sub");
@@ -184,7 +205,8 @@
   chip.addEventListener("click", function () { if (sync.user()) sync.sync(); else showAuth(); });
   function drawChip() {
     var u = sync.user(), t = "Not syncing · tap to sign in", c = "chip bad";
-    if (u) {
+    if (u && (navigator.onLine === false || state === "offline")) { var n = window.pendingCount ? pendingCount() : 0; t = "○ Offline · " + (n ? n + (n === 1 ? " change" : " changes") + " saved on this device" : "everything is saved on this device"); c = "chip bad"; }
+    else if (u) {
       var m = { syncing: ["↻ Syncing…", "chip"], synced: ["● Synced", "chip ok"], offline: ["○ Offline · will sync later", "chip bad"],
         error: ["! Sync issue · tap to retry", "chip bad"], signin: ["Sign in again", "chip bad"], idle: ["↻ Syncing…", "chip"] }[state] || ["↻ Syncing…", "chip"];
       t = m[0]; c = m[1];
@@ -257,12 +279,14 @@
     E("ap").onkeydown = function (e) { if (e.key === "Enter") E("a1").click(); };
   }
 
-  window.onSaved = function () { if (sync.user() && sync.changed()) sync.schedule(); };
+  window.onSaved = function () { if (sync.user() && (navigator.onLine === false || state === "offline")) draw(); if (sync.user() && sync.changed()) sync.schedule(); };
   setInterval(function () { if (sync.user() && d.visibilityState === "visible") sync.sync(); }, 4000);
   d.addEventListener("visibilitychange", function () { if (d.visibilityState === "visible" && sync.user()) sync.sync(); });
-  window.addEventListener("online", function () { if (sync.user()) sync.sync(); });
+  window.addEventListener("online", function () { draw(); if (sync.user()) sync.sync().then(function () { if (state === "synced") toast("Back online. Your records are synced safely."); }); });
+  window.addEventListener("offline", function () { draw(); });
   window.addEventListener("focus", function () { if (sync.user()) sync.sync(); });
 
+  window.DuesSync = sync; window.DuesCore = API; window.redrawSync = draw;
   draw();
   if (sync.user()) sync.sync(); else if (!S.localOnly) showAuth();
 })(typeof window !== "undefined" ? window : globalThis);
