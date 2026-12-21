@@ -48,8 +48,16 @@
   }
 
   function create(o) {
-    var cfg = o.cfg, st = o.storage, F = o.fetch, auth = null;
-    var busy = false, again = false, lastKey = "", timer = null;
+    var cfg = o.cfg, st = o.storage, F0 = o.fetch, auth = null;
+    var busy = false, busySince = 0, again = false, lastKey = "", timer = null;
+    function F(u, opt) {
+      var ms = g.__SYNC_TIMEOUT || 20000, ctl = null; try { ctl = new AbortController(); } catch (e) {}
+      if (ctl) opt = Object.assign({}, opt, { signal: ctl.signal });
+      return new Promise(function (res, rej) {
+        var done = false, t = setTimeout(function () { if (done) return; done = true; if (ctl) { try { ctl.abort(); } catch (e) {} } rej(new Error("NET timeout")); }, ms);
+        F0(u, opt).then(function (r) { if (done) return; done = true; clearTimeout(t); res(r); }, function (e) { if (done) return; done = true; clearTimeout(t); rej(e); });
+      });
+    }
     try { auth = JSON.parse(st.getItem("dues-auth") || "null"); } catch (e) { auth = null; }
     function saveAuth() { try { auth ? st.setItem("dues-auth", JSON.stringify(auth)) : st.removeItem("dues-auth"); } catch (e) {} }
     function jsonOrEmpty(r) { return r.json().catch(function () { return {}; }); }
@@ -116,8 +124,8 @@
     }
     function sync() {
       if (!auth) return Promise.resolve();
-      if (busy) { again = true; return Promise.resolve(); }
-      busy = true; o.status("syncing");
+      if (busy) { if (Date.now() - busySince > 90000) busy = false; else { again = true; return Promise.resolve(); } }
+      busy = true; busySince = Date.now(); o.status("syncing");
       var n = 0;
       function round() {
         return token().then(function (t) {
@@ -281,7 +289,9 @@
 
   window.onSaved = function () { if (sync.user() && (navigator.onLine === false || state === "offline")) draw(); if (sync.user() && sync.changed()) sync.schedule(); };
   setInterval(function () { if (sync.user() && d.visibilityState === "visible") sync.sync(); }, 4000);
-  d.addEventListener("visibilitychange", function () { if (d.visibilityState === "visible" && sync.user()) sync.sync(); });
+  d.addEventListener("visibilitychange", function () { if (sync.user() && (d.visibilityState === "visible" || sync.changed())) sync.sync(); });
+  window.addEventListener("app-pause", function () { if (sync.user() && sync.changed()) sync.sync(); });
+  window.addEventListener("pagehide", function () { if (sync.user() && sync.changed()) sync.sync(); });
   window.addEventListener("online", function () { draw(); if (sync.user()) sync.sync().then(function () { if (state === "synced") toast("Back online. Your records are synced safely."); }); });
   window.addEventListener("offline", function () { draw(); });
   window.addEventListener("focus", function () { if (sync.user()) sync.sync(); });

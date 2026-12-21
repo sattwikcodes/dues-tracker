@@ -226,11 +226,11 @@ try{
         if(i.paid)it.push({id:i.id+"p",kind:"pay",dir:"they",amt:i.amt,note:"Paid: "+(i.note||"Due"),date:i.date})});
         return{id:p.id,name:p.name,items:it}})}}
 }catch(e){}
-function save(){S.F=F;try{localStorage.setItem("dues-v2",JSON.stringify(S))}catch(e){}if(window.onSaved&&!window.__noHook)window.onSaved()}
+function save(){if(window.__deleted)return;S.F=F;try{localStorage.setItem("dues-v2",JSON.stringify(S))}catch(e){}if(window.onSaved&&!window.__noHook)window.onSaved()}
 F=Object.assign(F,S.F||{});
 {var lv0=S.people.filter(function(p){return !p.del});if(!lv0.some(function(p){return p.id===S.sel}))S.sel=lv0.length?lv0[0].id:null}
 var UPI="",HOLDER="";
-function upiLink(p,b){var id=S.pay.trim().replace(/\s/g,"");if(!id||!(b>0))return "";
+function upiLink(p,b){var id=S.pay.trim().replace(/\s/g,"");if(!id||!(b>0)||!validUpi(id))return "";
   return "upi://pay?pa="+id+(S.me.trim()?"&pn="+encodeURIComponent(S.me.trim()):"")+"&am="+b.toFixed(2)+"&cu=INR&tn="+encodeURIComponent(("Dues - "+p.name).slice(0,40))}
 function qrMatrix(x){var q=qrcode(0,"M");q.addData(x);q.make();return q}
 function qrSvg(q){var n=q.getModuleCount(),d="";for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(q.isDark(r,c))d+="M"+c+","+r+"h1v1h-1z";
@@ -240,12 +240,16 @@ var armed=null;
 function applyTheme(){var t=S.theme||(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t);$("th").textContent=t==="dark"?"☀︎":"☾";try{window.AndroidApp&&AndroidApp.setTheme&&AndroidApp.setTheme(t==="dark")}catch(e){}}
 function toast(m){var o=document.createElement("div");o.className="toast";o.textContent=m;document.body.appendChild(o);setTimeout(function(){o.remove()},3500)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-function num(n){return Number(n).toLocaleString("en-IN",{maximumFractionDigits:2})}
+function num(n){n=Number(n);var f=Math.abs(n-Math.round(n))<0.005?0:2;return n.toLocaleString("en-IN",{minimumFractionDigits:f,maximumFractionDigits:2})}
 function inr(n){return "₹"+num(n)}
 function uid(){return Math.random().toString(36).slice(2,9)}
 function sg(i){return (i.kind==="due"?1:-1)*(i.dir==="they"?1:-1)}
 function live(a){return a.filter(function(x){return !x.del})}
-function bal(p){return live(p.items).reduce(function(a,i){return a+sg(i)*i.amt},0)}
+function cleanAmt(el){var v=el.value,pos=el.selectionStart;var c=v.replace(/[₹,\s]/g,"").replace(/[^\d.]/g,"");var i=c.indexOf(".");if(i>=0)c=c.slice(0,i+1)+c.slice(i+1).replace(/\./g,"").slice(0,2);if(c!==v){var cut=v.length-c.length;el.value=c;if(pos!=null){try{var np=Math.max(0,Math.min(c.length,pos-cut));el.setSelectionRange(np,np)}catch(e){}}}return c}
+function tick(prev){return Math.max(Date.now(),(prev||0)+1)}
+function validUpi(x){return /^[A-Za-z0-9._\-]{2,}@[A-Za-z0-9.\-]{2,}$/.test(String(x||"").replace(/\s/g,""))}
+function pdfSafe(s){return String(s==null?"":s).replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"').replace(/[\u2013\u2014]/g,"-").replace(/[^\x20-\x7E\u00A0-\u00FF]/g,"?")}
+function bal(p){return Math.round(live(p.items).reduce(function(a,i){return a+sg(i)*i.amt},0)*100)/100}
 function fd(d){if(!d)return "";var x=new Date(d+"T00:00:00");return isNaN(x)?d:x.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}
 function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function cur(){return S.people.find(function(p){return p.id===S.sel&&!p.del})}
@@ -254,6 +258,7 @@ function side(b){return b>0?'<span class="amt pos">+'+inr(b)+'</span>':b<0?'<spa
 
 function qcard(p,b){if(!(b>0))return "";
   if(!S.pay.trim())return '<div class="card"><h2>Payment QR</h2><div class="sub">Add your UPI ID under "From (you)" to create a payment QR.</div></div>';
+  if(!validUpi(S.pay))return '<div class="card"><h2>Payment QR</h2><div class="sub">Check your UPI ID under "From (you)". It should look like name@bank.</div></div>';
   if(typeof qrcode!=="function")return '<div class="card"><h2>Payment QR</h2><div class="sub">QR tool didn\'t load. Reload the page.</div></div>';
   return '<div class="card"><h2>Payment QR</h2><div class="row" style="align-items:center;gap:18px;flex-wrap:wrap"><div style="border-radius:14px;overflow:hidden;line-height:0;flex:none">'+qrSvg(qrMatrix(upiLink(p,b)))+'</div><div style="min-width:180px;flex:1"><div class="n" style="font-size:17px">Scan to pay '+inr(b)+'</div><div class="t sub">to '+esc(S.pay.trim())+'</div><div class="t sub" style="margin-top:6px;font-size:13px">Made for '+esc(p.name)+'. It updates as the balance changes and is added to the PDF.</div></div></div></div>'}
 function render(){
@@ -279,23 +284,23 @@ function render(){
   +'<div class="card"><h2>Add entry</h2>'
   +'<div class="seg"><button data-k="due" class="'+(due?'on':'')+'">Due</button><button data-k="pay" class="'+(due?'':'on')+'">Payment</button></div>'
   +'<div class="seg"><button data-d="they" class="'+(F.dir==="they"?'on':'')+'">'+L[0]+'</button><button data-d="me" class="'+(F.dir==="me"?'on':'')+'">'+L[1]+'</button></div>'
-  +'<div class="add"><input id="a" type="number" inputmode="decimal" min="0" step="any" placeholder="₹ Amount" value="'+esc(F.a)+'"><input id="n" placeholder="Note (optional)" value="'+esc(F.n)+'"><input id="d" type="date" value="'+esc(F.d||today())+'"><button data-act="add">Add</button></div></div>';
+  +'<div class="add"><input id="a" type="text" inputmode="decimal" autocomplete="off" placeholder="₹ Amount" value="'+esc(F.a)+'"><input id="n" placeholder="Note (optional)" value="'+esc(F.n)+'"><input id="d" type="date" value="'+esc(F.d||today())+'"><button data-act="add">Add</button></div></div>';
 }
 function grab(){if($("a")){F.a=$("a").value;F.n=$("n").value;F.d=$("d").value}}
 
 function addPerson(){var v=$("pn").value.trim();if(!v)return;var ex=live(S.people).find(function(x){return x.name.trim().toLowerCase()===v.toLowerCase()});if(ex){S.sel=ex.id;$("pn").value="";save();render();toast(ex.name+" is already in your list");return}var p={id:uid(),name:v,items:[],u:Date.now()};S.people.push(p);S.sel=p.id;$("pn").value="";save();render()}
 $("pa").onclick=addPerson;
 $("pn").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();addPerson()}};
-$("me").oninput=function(){S.me=this.value;S.mu=Date.now();save()};
-$("pay").oninput=function(){S.pay=this.value;S.pu=Date.now();save()};
+$("me").oninput=function(){S.me=this.value;S.mu=tick(S.mu);save()};
+$("pay").oninput=function(){S.pay=this.value;S.pu=tick(S.pu);save()};
 
 document.addEventListener("click",function(e){
   var s=e.target.closest("[data-sel]");if(s){armed=null;grab();S.sel=s.dataset.sel;save();render();return}
   var k=e.target.closest("[data-k],[data-d]");if(k){grab();if(k.dataset.k)F.kind=k.dataset.k;else F.dir=k.dataset.d;render();return}
   var b=e.target.closest("[data-act]");if(!b)return;var p=cur();if(!p)return;var a=b.dataset.act;
-  if(a==="add"){var amt=parseFloat($("a").value);if(!(amt>0)){$("a").focus();return}
+  if(a==="add"){var amt=parseFloat($("a").value);if(!(amt>0)){$("a").focus();return}if(amt>1e9){toast("That amount is too large");return}
     addEntry(p,{kind:F.kind,dir:F.dir,amt:amt,note:$("n").value.trim(),date:$("d").value||today()});F.a="";F.n="";render()}
-  else if(a==="flip"){var i=p.items.find(function(x){return x.id===b.dataset.i});i.dir=i.dir==="they"?"me":"they";i.u=Date.now();save();render()}
+  else if(a==="flip"){var i=p.items.find(function(x){return x.id===b.dataset.i});i.dir=i.dir==="they"?"me":"they";i.u=tick(i.u);save();render()}
   else if(a==="del"){delEntry(p.id,b.dataset.i)}
   else if(a==="delp"){if(armed!==p.id){armed=p.id;render();return}
     armed=null;delPerson(p.id)}
@@ -311,7 +316,7 @@ function makePdf(p){
   var d=new J.jsPDF({unit:"mm",format:"a4"}),W=210,M=18,y=24,B=bal(p),me=S.me.trim()||"Me";
   var now=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"});
   var G=[134,134,139],K=[29,29,31];
-  function t(s,x,yy,o){d.text(s,x,yy,o)}
+  function t(s,x,yy,o){d.text(Array.isArray(s)?s.map(pdfSafe):pdfSafe(s),x,yy,o)}
   d.setFont("helvetica","bold");d.setFontSize(9);d.setTextColor.apply(d,G);t("STATEMENT OF DUES",M,y);
   y+=10;d.setFontSize(22);d.setTextColor.apply(d,K);t(now,M,y);
   y+=14;d.setFontSize(8);d.setTextColor.apply(d,G);t("FROM",M,y);t("TO",W-M,y,{align:"right"});
@@ -328,7 +333,7 @@ function makePdf(p){
     d.setFontSize(8);d.setTextColor.apply(d,G);t("DATE",M,y);t("DETAILS",M+32,y);t("AMOUNT",W-M,y,{align:"right"});
     y+=3;d.setDrawColor(232,232,237);d.line(M,y,W-M,y);y+=7;
     LI.forEach(function(i){
-      var ln=d.splitTextToSize(i.note||(i.kind==="due"?"Due":"Payment"),100),need=ln.length*5+9;
+      var ln=d.splitTextToSize(pdfSafe(i.note||(i.kind==="due"?"Due":"Payment")),100),need=ln.length*5+9;
       if(y+need>270){d.addPage();y=24}
       d.setFont("helvetica","normal");d.setFontSize(10);d.setTextColor.apply(d,K);t(fd(i.date),M,y);t(ln,M+32,y);
       var s=sg(i)>0;d.setFont("helvetica","bold");t((s?"+ ":"- ")+rs(i.amt),W-M,y,{align:"right"});
@@ -364,8 +369,8 @@ render();
 applyTheme();
 try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme)}catch(e){}
 $("th").onclick=function(){var cd=document.documentElement.getAttribute("data-theme")==="dark";S.theme=cd?"light":"dark";save();applyTheme()};
-document.addEventListener("input",function(e){if(e.target.id==="a"||e.target.id==="n"||e.target.id==="d"){grab();save()}});
-var st;window.addEventListener("scroll",function(){clearTimeout(st);st=setTimeout(function(){S.y=window.scrollY;save()},300)});
+document.addEventListener("input",function(e){if(e.target.id==="a")cleanAmt(e.target);if(e.target.id==="a"||e.target.id==="n"||e.target.id==="d"){grab();save()}});
+var st;window.addEventListener("scroll",function(){clearTimeout(st);st=setTimeout(function(){if(window.__deleted)return;S.y=window.scrollY;save()},300)});
 if(S.y){try{window.scrollTo(0,S.y)}catch(e){}}
 (function(){try{if(window.claude&&claude.use)claude.use("downloads").then(function(x){dlApi=x}).catch(function(){})}catch(e){}})();
 </script>

@@ -1,5 +1,12 @@
 /* Dues v2 features: sheets, reminders, undo, lock, search, backup, split, summary */
 var SH = "", D = {};
+var __render0 = render;
+render = function () {
+  var ae = document.activeElement, id = ae && ae.id, typing = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && id, ss = null, se = null;
+  if (typing) { try { ss = ae.selectionStart; se = ae.selectionEnd; } catch (e) {} }
+  __render0();
+  if (typing) { var n = document.getElementById(id); if (n && n !== ae) { n.focus(); try { if (ss != null) n.setSelectionRange(ss, se); } catch (e) {} } }
+};
 /* ---------- shared UI ---------- */
 function openSheet(title, kind) {
   SH = kind || "";
@@ -38,15 +45,15 @@ function addEntry(p, rec) {
   if (k === lastAdd.k && Date.now() - lastAdd.t < 2500) { toast("Already added"); return false; }
   lastAdd = { k: k, t: Date.now() }; rec.id = uid(); rec.u = Date.now(); p.items.push(rec); save(); return true;
 }
+function itemBy(pid, iid) { var p = S.people.find(function (x) { return x.id === pid; }); return p && p.items.find(function (x) { return x.id === iid; }); }
 function delEntry(pid, iid) {
-  var p = S.people.find(function (x) { return x.id === pid; }), it = p && p.items.find(function (x) { return x.id === iid; });
-  if (!it) return; it.del = true; it.u = Date.now(); save(); render();
-  toastA("Entry deleted", "Undo", function () { delete it.del; it.u = Date.now(); save(); render(); toast("Restored"); });
+  var it = itemBy(pid, iid); if (!it) return; it.del = true; it.u = tick(it.u); save(); render();
+  toastA("Entry deleted", "Undo", function () { var i2 = itemBy(pid, iid); if (!i2) return; delete i2.del; i2.u = tick(i2.u); save(); render(); toast("Restored"); });
 }
 function delPerson(pid) {
-  var p = S.people.find(function (x) { return x.id === pid; }); if (!p) return;
-  p.del = true; p.u = Date.now(); var lv = live(S.people); S.sel = lv.length ? lv[0].id : null; save(); render();
-  toastA(p.name + " removed", "Undo", function () { delete p.del; p.u = Date.now(); S.sel = p.id; save(); render(); toast("Restored"); });
+  var p = S.people.find(function (x) { return x.id === pid; }); if (!p) return; var nm = p.name;
+  p.del = true; p.u = tick(p.u); var lv = live(S.people); S.sel = lv.length ? lv[0].id : null; save(); render();
+  toastA(nm + " removed", "Undo", function () { var p2 = S.people.find(function (x) { return x.id === pid; }); if (!p2) return; delete p2.del; p2.u = tick(p2.u); S.sel = pid; save(); render(); toast("Restored"); });
 }
 /* ---------- contact + WhatsApp reminder ---------- */
 function waNum(ph) { var d = String(ph || "").replace(/\D/g, ""); if (!d) return ""; if (d.length === 10) return "91" + d; if (d.length === 11 && d[0] === "0") return "91" + d.slice(1); return d; }
@@ -75,7 +82,7 @@ function sendReminder() {
   var ph = waNum(D.ph); if (D.ph && (ph.length < 8 || ph.length > 15)) { toast("That number doesn't look right"); return; }
   var url = "https://wa.me/" + ph + "?text=" + encodeURIComponent(D.msg);
   if ((D.ph || "") !== (p.ph || "")) p.ph = D.ph;
-  p.rm = Date.now(); p.u = Date.now(); save(); closeSheet(); render(); openExternal(url);
+  p.rm = Date.now(); p.u = tick(p.u); save(); closeSheet(); render(); openExternal(url);
 }
 function copyText(t) {
   if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(function () { toast("Message copied"); }, function () { toast("Couldn't copy"); });
@@ -88,7 +95,7 @@ function personSheet(id) {
 function savePerson() {
   var p = findP(D.id), n = (D.n || "").trim(); if (!p) return; if (!n) { toast("Enter a name"); return; }
   var dup = live(S.people).find(function (x) { return x.id !== p.id && x.name.trim().toLowerCase() === n.toLowerCase(); }); if (dup) { toast("You already have a " + dup.name); return; }
-  p.name = n; p.ph = (D.ph || "").trim(); p.u = Date.now(); save(); closeSheet(); render(); toast("Saved");
+  p.name = n; p.ph = (D.ph || "").trim(); p.u = tick(p.u); save(); closeSheet(); render(); toast("Saved");
 }
 /* ---------- events ---------- */
 document.addEventListener("click", function (e) {
@@ -261,12 +268,12 @@ function drawDel(msg) {
     '<button class="ghost wide" data-act="bkjson">Export my data first</button>' +
     (acc ? '<div class="note2" style="margin-bottom:4px">Enter your password to confirm it\'s you.</div><input data-f="pw" type="password" autocomplete="current-password" placeholder="Password" value="' + esc(D.pw) + '">' : '') +
     '<div class="note2" style="margin-bottom:4px">Type <b>DELETE</b> to confirm.</div><input data-f="cf" autocapitalize="characters" autocomplete="off" placeholder="DELETE" value="' + esc(D.cf) + '">' +
-    (msg ? '<div class="note2" style="color:var(--red)">' + esc(msg) + '</div>' : '') +
+    (msg ? '<div class="note2" style="color:' + (/^Deleting/.test(msg) ? "var(--mute)" : "var(--red)") + '">' + esc(msg) + '</div>' : '') +
     '<button class="wide dng" style="margin-top:12px" data-act="delgo">' + (acc ? "Delete my account" : "Delete all my data") + '</button>');
 }
 function wipeLocal() {
-  var now = Date.now(); S.people.forEach(function (p) { p.name = ""; delete p.ph; delete p.rm; p.del = true; p.u = now; p.items = p.items.map(function (i) { return { id: i.id, del: true, u: now }; }); });
-  S.me = ""; S.pay = ""; S.mu = now; S.pu = now; S.sel = null; F.a = ""; F.n = ""; save();
+  var now = Date.now(); S.people.forEach(function (p) { p.name = ""; delete p.ph; delete p.rm; p.del = true; p.u = Math.max(now, (p.u || 0) + 1); p.items = p.items.map(function (i) { return { id: i.id, del: true, u: Math.max(now, (i.u || 0) + 1) }; }); });
+  S.me = ""; S.pay = ""; S.mu = tick(S.mu); S.pu = tick(S.pu); S.sel = null; F.a = ""; F.n = ""; save();
 }
 function doDelete() {
   if ((D.cf || "").trim() !== "DELETE") { drawDel("Type DELETE to confirm."); return; }
@@ -275,7 +282,7 @@ function doDelete() {
     if (!D.pw) { drawDel("Enter your password."); return; }
     D.busy = true; drawDel("Deleting…");
     DuesSync.delAccount(D.pw).then(function () {
-      try { ["dues-v2", "dues-v1", "dues-auth"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+      window.__deleted = true; try { ["dues-v2", "dues-v1", "dues-auth"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
       closeSheet(); document.body.innerHTML = '<div style="padding:40px 24px;text-align:center;font:16px -apple-system,sans-serif;color:#888">Your account and data were deleted.<br><br><button onclick="location.reload()" style="font:inherit;padding:12px 22px;border:0;border-radius:99px;background:#0071e3;color:#fff">Start fresh</button></div>';
     }, function (e) { var m = (e && e.message) || ""; drawDel(/INVALID_LOGIN|INVALID_PASSWORD/.test(m) ? "That password isn't right." : /fetch|network/i.test(m) || e instanceof TypeError ? "No internet connection. Try again when you're online." : "Couldn't delete the account (" + m + ").") ; });
     return;
@@ -289,19 +296,20 @@ var KEEP_MS = 30 * 864e5;
 function deletedList() {
   var out = [], cut = Date.now() - KEEP_MS;
   S.people.forEach(function (p) {
-    if (p.del) { if (p.name && p.u >= cut) out.push({ t: "p", p: p, u: p.u, label: p.name, sub: live(p.items).length + " entries · " + inr(Math.abs(bal(p))) }); return; }
-    p.items.forEach(function (i) { if (i.del && i.amt && i.u >= cut) out.push({ t: "i", p: p, i: i, u: i.u, label: i.note || (i.kind === "due" ? "Due" : "Payment"), sub: p.name + " · " + inr(i.amt) }); });
+    if (p.del) { if (p.name && p.u >= cut) out.push({ key: "p:" + p.id, u: p.u, label: p.name, sub: live(p.items).length + " entries · " + inr(Math.abs(bal(p))) }); return; }
+    p.items.forEach(function (i) { if (i.del && i.amt && i.u >= cut) out.push({ key: "i:" + p.id + ":" + i.id, u: i.u, label: i.note || (i.kind === "due" ? "Due" : "Payment"), sub: p.name + " · " + inr(i.amt) }); });
   });
   return out.sort(function (a, b) { return b.u - a.u; });
 }
 function recentSheet() { openSheet("Recently deleted", "rd"); drawRd(); }
 function drawRd() {
   var L = deletedList();
-  sbody('<div class="note2" style="margin-top:0">Deleted people and entries can be restored for 30 days. After that they are removed for good.</div>' + (L.length ? L.map(function (x, k) { return '<div class="age"><div class="m"><div style="font-weight:600;overflow-wrap:anywhere">' + esc(x.label) + '</div><div class="sub" style="font-size:13px">' + esc(x.sub) + ' · deleted ' + esc(ago(x.u)) + '</div></div><button class="ghost sm" data-act="rdrest" data-v="' + k + '">Restore</button></div>'; }).join("") : '<div class="empty" style="padding:24px 0">Nothing deleted recently.</div>'));
+  sbody('<div class="note2" style="margin-top:0">Deleted people and entries can be restored for 30 days. After that they are removed for good.</div>' + (L.length ? L.map(function (x) { return '<div class="age"><div class="m"><div style="font-weight:600;overflow-wrap:anywhere">' + esc(x.label) + '</div><div class="sub" style="font-size:13px">' + esc(x.sub) + ' · deleted ' + esc(ago(x.u)) + '</div></div><button class="ghost sm" data-act="rdrest" data-v="' + esc(x.key) + '">Restore</button></div>'; }).join("") : '<div class="empty" style="padding:24px 0">Nothing deleted recently.</div>'));
 }
-function restoreItem(k) {
-  var x = deletedList()[k]; if (!x) return;
-  if (x.t === "p") { delete x.p.del; x.p.u = Date.now(); S.sel = x.p.id; } else { delete x.i.del; x.i.u = Date.now(); }
+function restoreItem(key) {
+  var a = String(key).split(":");
+  if (a[0] === "p") { var p = S.people.find(function (x) { return x.id === a[1]; }); if (!p || !p.del) return; delete p.del; p.u = tick(p.u); S.sel = p.id; }
+  else { var it = itemBy(a[1], a[2]); if (!it || !it.del) return; delete it.del; it.u = tick(it.u); }
   save(); render(); drawRd(); toast("Restored");
 }
 function drawMore() {
@@ -316,7 +324,7 @@ document.addEventListener("click", function (e) {
   else if (a === "bkprof") { closeSheet(); setTimeout(function () { var m = $("me"); m.scrollIntoView({ behavior: "smooth", block: "center" }); m.focus(); }, 280); }
   else if (a === "rest-go") applyRestore();
   else if (a === "delask") deleteSheet(b.dataset.v); else if (a === "delgo") doDelete();
-  else if (a === "rdrest") restoreItem(+b.dataset.v);
+  else if (a === "rdrest") restoreItem(b.dataset.v);
 });
 document.addEventListener("change", function (e) {
   var t = e.target;
@@ -351,10 +359,10 @@ function matchEntries() {
   return out.sort(function (a, b) { return a.i.date < b.i.date ? 1 : a.i.date > b.i.date ? -1 : 0; });
 }
 function drawFilters() {
-  var el = $("fch"); if (!el) return; if (document.activeElement && el.contains(document.activeElement)) return;
+  var el = $("fch"); if (!el) return; var ae = document.activeElement; if (ae && ae.tagName === "INPUT" && el.contains(ae)) return;
   var chips = [["all", "All"], ["rec", "Receive"], ["owe", "Owe"], ["set", "Settled"]].map(function (c) { return '<button class="fchip' + (FL.s === c[0] ? " on" : "") + '" data-act="fs" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join("");
   el.innerHTML = '<div class="fchips">' + chips + '<button class="fchip' + (FL.adv || advActive() ? " on" : "") + '" data-act="fadv">Date & amount' + (advActive() ? " •" : "") + '</button>' + (filtersActive() ? '<button class="fchip" style="color:var(--red)" data-act="fclr">Clear</button>' : '') + '</div>' +
-    (FL.adv ? '<div class="adv"><div><label>From date</label><input data-fl="d1" type="date" value="' + esc(FL.d1) + '"></div><div><label>To date</label><input data-fl="d2" type="date" value="' + esc(FL.d2) + '"></div><div><label>Min amount</label><input data-fl="a1" type="number" inputmode="decimal" min="0" placeholder="₹ 0" value="' + esc(FL.a1) + '"></div><div><label>Max amount</label><input data-fl="a2" type="number" inputmode="decimal" min="0" placeholder="₹ any" value="' + esc(FL.a2) + '"></div></div>' : '');
+    (FL.adv ? '<div class="adv"><div><label>From date</label><input data-fl="d1" type="date" value="' + esc(FL.d1) + '"></div><div><label>To date</label><input data-fl="d2" type="date" value="' + esc(FL.d2) + '"></div><div><label>Min amount</label><input data-fl="a1" type="text" inputmode="decimal" autocomplete="off" placeholder="₹ 0" value="' + esc(FL.a1) + '"></div><div><label>Max amount</label><input data-fl="a2" type="text" inputmode="decimal" autocomplete="off" placeholder="₹ any" value="' + esc(FL.a2) + '"></div></div>' : '');
 }
 function drawMatches() {
   var el = $("mres"); if (!el) return; var L = matchEntries();
@@ -372,7 +380,7 @@ document.addEventListener("click", function (e) {
   else if (a === "gosel") { S.sel = b.dataset.id; save(); render(); var m = $("main"); if (m && m.scrollIntoView) m.scrollIntoView({ behavior: "smooth", block: "start" }); }
 });
 document.addEventListener("input", function (e) {
-  var t = e.target; if (t.id === "ps") { FL.q = t.value; render(); } else if (t.dataset && t.dataset.fl) { FL[t.dataset.fl] = t.value; render(); }
+  var t = e.target; if (t.id === "ps") { FL.q = t.value; render(); } else if (t.dataset && t.dataset.fl) { if (/^a[12]$/.test(t.dataset.fl)) cleanAmt(t); FL[t.dataset.fl] = t.value; render(); }
 });
 /* ---------- offline & sync status ---------- */
 function pendingCount() {
@@ -394,35 +402,44 @@ function shares() {
   var base = Math.floor(T / N), rem = T - base * N; P.forEach(function (x) { out[x.k] = base; });
   var absorb = D.payer; out[absorb] = (out[absorb] || 0) + rem; return out;
 }
+function splitDyn() {
+  var P = parts(), SH2 = shares(), T = paise(D.tot), sum = 0; P.forEach(function (x) { sum += SH2[x.k] || 0; });
+  var rows = D.mode === "cust" ? "" : P.map(function (x) { return '<div class="sprow"><span class="nm">' + esc(x.name) + (x.k === D.payer ? ' <span class="sub" style="font-size:12px">paid</span>' : '') + '</span><b class="amt">' + inr((SH2[x.k] || 0) / 100) + '</b></div>'; }).join("");
+  var summ = "", ok = T > 0 && P.length >= 2;
+  if (T && D.mode === "cust") { var diff = T - sum; summ = diff === 0 ? "" : (diff > 0 ? inr(diff / 100) + " still to assign" : inr(-diff / 100) + " too much"); if (diff !== 0) ok = false; }
+  if (ok) { if (D.payer === "me") { var rec = 0; P.forEach(function (x) { if (x.k !== "me") rec += SH2[x.k] || 0; }); summ = "You'll receive " + inr(rec / 100) + " in total"; } else { var py = findP(D.payer), mine = SH2.me || 0; summ = mine > 0 ? "You'll owe " + (py ? py.name : "them") + " " + inr(mine / 100) : "Nothing for you to pay"; } }
+  return { rows: rows, summ: summ, ok: ok };
+}
+function splitSum(d, msg) { return (d.summ ? '<div class="note2" style="font-weight:600;color:' + (d.ok ? "var(--ink)" : "var(--red)") + '">' + esc(d.summ) + '</div>' : '') + (msg ? '<div class="note2" style="color:var(--red)">' + esc(msg) + '</div>' : ''); }
+function custRows() { return parts().map(function (x) { return '<div class="sprow"><span class="nm">' + esc(x.name) + (x.k === D.payer ? ' <span class="sub" style="font-size:12px">paid</span>' : '') + '</span><input data-cu="' + x.k + '" type="text" inputmode="decimal" autocomplete="off" placeholder="0" value="' + (D.cust[x.k] == null ? "" : esc(D.cust[x.k])) + '"></div>'; }).join(""); }
+/* full redraw: only for structural changes (who paid, who shares, mode). Typing never calls this. */
 function drawSplit(msg) {
-  var P = parts(), SH2 = shares(), T = paise(D.tot), people = live(S.people), sum = 0; P.forEach(function (x) { sum += SH2[x.k] || 0; });
+  var people = live(S.people), dyn = splitDyn();
   var chip = function (k, name, on, locked) { return '<button class="chip2' + (on ? " on" : "") + '" data-act="spt" data-v="' + k + '"' + (locked ? ' style="opacity:.75"' : '') + '>' + esc(name) + '</button>'; };
-  var h = '<div class="amtbox" style="display:flex;align-items:center;gap:8px;margin:2px 0 8px"><span style="font-size:30px;font-weight:700;color:var(--mute)">₹</span><input id="sptot" data-f="tot" type="number" inputmode="decimal" min="0" step="any" placeholder="Total bill" value="' + esc(D.tot) + '" style="font-size:28px;font-weight:700;background:none;border:0;padding:0;min-height:52px"></div>' +
+  var h = '<div style="display:flex;align-items:center;gap:8px;margin:2px 0 8px"><span style="font-size:30px;font-weight:700;color:var(--mute)">₹</span><input id="sptot" data-f="tot" type="text" inputmode="decimal" autocomplete="off" placeholder="Total bill" value="' + esc(D.tot) + '" style="font-size:28px;font-weight:700;background:none;border:0;padding:0;min-height:52px"></div>' +
     '<input data-f="note" placeholder="What was it for? (e.g. Dinner)" value="' + esc(D.note) + '"><input data-f="date" type="date" value="' + esc(D.date) + '" style="margin-top:8px">' +
     '<div class="note2" style="margin-bottom:4px">Who paid the bill?</div><div class="seg"><button data-act="sppay" data-v="me" class="' + (D.payer === "me" ? "on" : "") + '">I paid</button><button data-act="sppay" data-v="x" class="' + (D.payer !== "me" ? "on" : "") + '">Someone else paid</button></div>';
   if (D.payer !== "me") h += '<div class="chips">' + people.map(function (p) { return chip("pay:" + p.id, p.name, D.payer === p.id); }).join("") + '</div>' + (people.length ? '' : '<div class="note2">Add a person below first.</div>');
   h += '<div class="note2" style="margin-bottom:4px">Who is sharing it?</div><div class="chips">' + (D.payer === "me" ? chip("me", "You (paid)", true, true) : chip("me", "You", D.me)) + people.map(function (p) { return chip(p.id, p.name, !!D.who[p.id] || D.payer === p.id, D.payer === p.id); }).join("") + '</div>' +
     '<div class="fx" style="margin-bottom:10px"><input data-f="nn" placeholder="Add someone new" value="' + esc(D.nn) + '"><button class="ghost sm" data-act="spnew" style="flex:none">Add</button></div>' +
-    '<div class="seg"><button data-act="spmode" data-v="eq" class="' + (D.mode === "eq" ? "on" : "") + '">Split equally</button><button data-act="spmode" data-v="cust" class="' + (D.mode === "cust" ? "on" : "") + '">Custom amounts</button></div>';
-  if (P.length) h += P.map(function (x) { return '<div class="sprow"><span class="nm">' + esc(x.name) + (x.k === D.payer ? ' <span class="sub" style="font-size:12px">paid</span>' : '') + '</span>' + (D.mode === "cust" ? '<input data-cu="' + x.k + '" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="' + (D.cust[x.k] == null ? "" : esc(D.cust[x.k])) + '">' : '<b class="amt">' + inr((SH2[x.k] || 0) / 100) + '</b>') + '</div>'; }).join("");
-  var summ = "", ok = T > 0 && P.length >= 2;
-  if (T && D.mode === "cust") { var diff = T - sum; summ = diff === 0 ? "" : (diff > 0 ? inr(diff / 100) + " still to assign" : inr(-diff / 100) + " too much"); if (diff !== 0) ok = false; }
-  if (ok) { if (D.payer === "me") { var rec = 0; P.forEach(function (x) { if (x.k !== "me") rec += SH2[x.k] || 0; }); summ = "You'll receive " + inr(rec / 100) + " in total"; } else { var py = findP(D.payer), mine = SH2.me || 0; summ = mine > 0 ? "You'll owe " + (py ? py.name : "them") + " " + inr(mine / 100) : "Nothing for you to pay"; } }
-  h += (summ ? '<div class="note2" style="font-weight:600;color:' + (ok ? "var(--ink)" : "var(--red)") + '">' + esc(summ) + '</div>' : '') + (msg ? '<div class="note2" style="color:var(--red)">' + esc(msg) + '</div>' : '') + '<button class="wide" style="margin-top:10px" data-act="spgo">Create split</button>';
-  var keep = document.activeElement && document.activeElement.id === "sptot"; sbody(h); if (keep) { var f = $("sptot"); f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch (e) {} }
+    '<div class="seg"><button data-act="spmode" data-v="eq" class="' + (D.mode === "eq" ? "on" : "") + '">Split equally</button><button data-act="spmode" data-v="cust" class="' + (D.mode === "cust" ? "on" : "") + '">Custom amounts</button></div>' +
+    '<div id="spshares">' + (D.mode === "cust" ? custRows() : dyn.rows) + '</div><div id="spsum">' + splitSum(dyn, msg) + '</div><button class="wide" style="margin-top:10px" data-act="spgo">Create split</button>';
+  sbody(h);
 }
+/* light update: refresh only the computed numbers, leave every input untouched */
+function updSplit(msg) { var d = splitDyn(), sh = $("spshares"), sm = $("spsum"); if (D.mode !== "cust" && sh) sh.innerHTML = d.rows; if (sm) sm.innerHTML = splitSum(d, msg); }
 function createSplit() {
   if (D.busy) return; var P = parts(), SH2 = shares(), T = paise(D.tot);
   if (!(T > 0)) { drawSplit("Enter the total bill."); return; } if (P.length < 2) { drawSplit("Choose at least one other person to share with."); return; }
   var sum = 0; P.forEach(function (x) { sum += SH2[x.k] || 0; }); if (sum !== T) { drawSplit("The shares don't add up to the total yet."); return; }
   D.busy = true; var g = "s" + uid(), note = ((D.note || "Split").trim() || "Split") + " (split " + P.length + ")", made = [], now = Date.now();
-  var push = function (p, dir, amt) { var rec = { id: uid(), kind: "due", dir: dir, amt: amt / 100, note: note, date: D.date || today(), g: g, u: now }; p.items.push(rec); made.push(rec); };
+  var refs = [], push = function (p, dir, amt) { var rec = { id: uid(), kind: "due", dir: dir, amt: amt / 100, note: note, date: D.date || today(), g: g, u: now }; p.items.push(rec); made.push(rec); refs.push([p.id, rec.id]); };
   if (D.payer === "me") P.forEach(function (x) { if (x.k !== "me" && SH2[x.k] > 0) push(findP(x.k), "they", SH2[x.k]); });
   else if (SH2.me > 0) push(findP(D.payer), "me", SH2.me);
   if (!made.length) { D.busy = false; drawSplit("There's nothing to record: your share is ₹0."); return; }
   var first = D.payer === "me" ? (P.find(function (x) { return x.k !== "me"; }) || {}).k : D.payer; if (first) S.sel = first;
   save(); closeSheet(); render();
-  toastA("Split created · " + made.length + (made.length === 1 ? " entry" : " entries"), "Undo", function () { var t = Date.now(); made.forEach(function (r) { r.del = true; r.u = t; }); save(); render(); toast("Split undone"); }, 8000);
+  toastA("Split created · " + made.length + (made.length === 1 ? " entry" : " entries"), "Undo", function () { refs.forEach(function (r) { var it = itemBy(r[0], r[1]); if (it) { it.del = true; it.u = tick(it.u); } }); save(); render(); toast("Split undone"); }, 8000);
 }
 document.addEventListener("click", function (e) {
   var b = e.target.closest("[data-act]"); if (!b) return; var a = b.dataset.act, v = b.dataset.v;
@@ -434,7 +451,9 @@ document.addEventListener("click", function (e) {
   else if (a === "spgo") createSplit();
 });
 document.addEventListener("input", function (e) {
-  var t = e.target; if (SH !== "split") return; if (t.dataset && t.dataset.cu) { D.cust[t.dataset.cu] = t.value; } else if (t.dataset && t.dataset.f === "tot" || (t.dataset && t.dataset.f === "tot")) { drawSplit(); }
+  var t = e.target; if (SH !== "split") return;
+  if (t.dataset && t.dataset.f === "tot") { D.tot = cleanAmt(t); updSplit(); }
+  else if (t.dataset && t.dataset.cu) { D.cust[t.dataset.cu] = cleanAmt(t); updSplit(); }
 });
 /* ---------- monthly summary ---------- */
 function curM() { return today().slice(0, 7); }
@@ -500,4 +519,7 @@ document.addEventListener("click", function (e) {
   var b = e.target.closest("[data-act]"); if (!b) return; var a = b.dataset.act;
   if (a === "sum") sumSheet(); else if (a === "sm") { D.m = msh(D.m, +b.dataset.v); drawSum(); } else if (a === "sumpdf") makeSummaryPdf();
 });
+function flushNow() { if (window.DuesSync && DuesSync.user() && DuesSync.changed()) DuesSync.sync(); }
+window.addEventListener("app-pause", flushNow);
+window.__back = function () { if (typeof LK !== "undefined" && LK.locked) return false; if (SH) { closeSheet(); return true; } return false; };
 render();
